@@ -9,10 +9,10 @@
     <span class="locate-path" *ngIf="data.hl7Path">{{ data.hl7Path }}</span>
     <span class="locate-name" *ngIf="data.name">{{ data.name }}</span>
   </div>
-  <p class="locate-hint">This element is described in more than one place. Choose the one to open.</p>
+  <p class="locate-hint">Choose the level to open: the profile, the segment or a datatype.</p>
 
   <ng-container *ngIf="structure.length">
-    <div class="locate-group-title">Where it is defined</div>
+    <div class="locate-group-title">Level to open</div>
     <div class="locate-trail">
       <button *ngFor="let context of structure; let last = last" type="button" class="locate-row"
               [class.locate-row-last]="last" (click)="open(context)">
