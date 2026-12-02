@@ -76,7 +76,7 @@
 
   <div class="save-bar" *ngIf="!viewOnly && dirty">
     <span><i class="fa fa-circle"></i> Unsaved changes</span>
-    <button type="button" class="btn-ghost" (click)="reset()" [disabled]="saving">Discard</button>
+    <button type="button" class="btn-ghost" (click)="discard()" [disabled]="saving">Discard</button>
     <button type="button" class="btn-primary" (click)="save()" [disabled]="saving || invalid">
       <i class="fa fa-circle-o-notch fa-spin" *ngIf="saving"></i> Save actors
     </button>
