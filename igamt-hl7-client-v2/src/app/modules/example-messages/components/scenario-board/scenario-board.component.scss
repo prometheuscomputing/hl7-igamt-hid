@@ -481,40 +481,8 @@ $lane-center: 115px;
   padding-left: 28px;
 }
 
-.msg-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-top: 6px;
-  padding-left: 28px;
-  font-size: 12px;
-  color: $muted;
-
-  .meta .fa {
-    color: #e0a100;
-  }
-}
-
-.msg-desc {
-  margin: 6px 0 0;
-  padding-left: 28px;
-  font-size: 12px;
-  color: $ink;
-  white-space: pre-line;
-}
-
 .msg-empty {
   padding-left: 28px;
-}
-
-.details {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px 14px;
-
-  .wide {
-    grid-column: 1 / -1;
-  }
 }
 
 .field {

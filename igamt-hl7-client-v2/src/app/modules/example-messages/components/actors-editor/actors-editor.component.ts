@@ -1,7 +1,12 @@
 import { Component, HostListener, OnDestroy, OnInit } from '@angular/core';
-import { Store } from '@ngrx/store';
-import { Subscription } from 'rxjs';
+import { Actions, ofType } from '@ngrx/effects';
+import { Action, Store } from '@ngrx/store';
+import { Observable, Subscription, throwError } from 'rxjs';
+import { catchError, map, mergeMap, take } from 'rxjs/operators';
+import { DamAbstractEditorComponent } from 'src/app/modules/dam-framework/services/dam-editor.component';
+import * as fromDam from 'src/app/modules/dam-framework/store';
 import { LoadPayloadData } from 'src/app/modules/dam-framework/store';
+import { EditorID } from 'src/app/modules/shared/models/editor.enum';
 import { selectIgExampleMessages } from 'src/app/root-store/example-messages/example-messages.reducer';
 import { MessageService } from '../../../dam-framework/services/message.service';
 import {
@@ -18,7 +23,7 @@ import { ExampleMessagesService } from '../../services/example-messages.service'
   templateUrl: './actors-editor.component.html',
   styleUrls: ['./actors-editor.component.scss'],
 })
-export class ActorsEditorComponent implements OnInit, OnDestroy {
+export class ActorsEditorComponent extends DamAbstractEditorComponent implements OnInit, OnDestroy {
   doc: IgExampleMessages;
   actors: IExampleActor[] = [];
   saving = false;
@@ -35,17 +40,27 @@ export class ActorsEditorComponent implements OnInit, OnDestroy {
   private sub = new Subscription();
 
   constructor(
-    private store: Store<any>,
+    actions$: Actions,
+    store: Store<any>,
     private exampleMessagesService: ExampleMessagesService,
     private messageService: MessageService,
-  ) { }
+  ) {
+    super({ id: EditorID.EXAMPLE_ACTORS, title: 'Actors' }, actions$, store);
+  }
 
   ngOnInit() {
+    // Reset in the toolbar puts back what is stored.
+    this.sub.add(this.actions$.pipe(ofType(fromDam.DamActionTypes.EditorReset)).subscribe(() => this.reset()));
     this.sub.add(this.store.select(selectIgExampleMessages).subscribe((doc) => {
       if (!doc || this.saving) {
         return;
       }
       this.doc = doc;
+      if (this.dirty) {
+        // The guide's examples changed elsewhere (a message added from the side list, for one).
+        // Keep what is typed here until it is saved or reset.
+        return;
+      }
       this.reset();
     }));
   }
@@ -95,9 +110,30 @@ export class ActorsEditorComponent implements OnInit, OnDestroy {
       .filter((scenario) => scenario.leftActorId === actor.id || scenario.rightActorId === actor.id).length;
   }
 
+  /** Tells the toolbar there is something to save, so Save and Reset light up. */
   touch() {
     this.dirty = true;
+    this.editorChange({ actors: this.actors }, !this.invalid);
   }
+
+  /** Discard under the cards: same as Reset in the toolbar, without the question. */
+  discard() {
+    this.store.dispatch(new fromDam.EditorReset());
+  }
+
+  /** Save under the cards: same as Save in the toolbar. */
+  save() {
+    if (!this.doc || this.viewOnly || this.invalid) {
+      return;
+    }
+    this.store.dispatch(new fromDam.GlobalSave());
+  }
+
+  editorDisplayNode(): Observable<any> {
+    return this.active$.pipe(take(1), map((active) => active.display));
+  }
+
+  onDeactivate(): void { }
 
   add() {
     const actor: IExampleActor = {
@@ -151,10 +187,7 @@ export class ActorsEditorComponent implements OnInit, OnDestroy {
     this.nameTouched = {};
   }
 
-  save() {
-    if (!this.doc || this.viewOnly || this.invalid) {
-      return;
-    }
+  onEditorSave(action: fromDam.EditorSave): Observable<Action> {
     const kept = this.actors.map((actor) => actor.id);
     const scenarios = (this.doc.scenarios || []).map((scenario) => {
       const leftActorId = kept.indexOf(scenario.leftActorId) >= 0 ? scenario.leftActorId : '';
@@ -163,18 +196,24 @@ export class ActorsEditorComponent implements OnInit, OnDestroy {
       return { ...scenario, leftActorId, rightActorId, steps };
     });
     this.saving = true;
-    this.exampleMessagesService.saveExchange(this.doc.id, {
+    return this.exampleMessagesService.saveExchange(this.doc.id, {
       actors: this.actors,
       scenarios,
-    }).subscribe((message) => {
-      this.saving = false;
-      if (message && message.data) {
-        this.store.dispatch(new LoadPayloadData(message.data));
-        this.store.dispatch(this.messageService.messageToAction(message));
-      }
-    }, (err) => {
-      this.saving = false;
-      this.store.dispatch(this.messageService.actionFromError(err));
-    });
+    }).pipe(
+      mergeMap((message) => {
+        this.saving = false;
+        this.dirty = false;
+        const actions: Action[] = [];
+        if (message && message.data) {
+          actions.push(new LoadPayloadData(message.data));
+        }
+        actions.push(this.messageService.messageToAction(message));
+        return actions;
+      }),
+      catchError((err) => {
+        this.saving = false;
+        return throwError(this.messageService.actionFromError(err));
+      }),
+    );
   }
 }

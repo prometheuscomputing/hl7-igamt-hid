@@ -58,6 +58,7 @@ const routes: Routes = [
         path: 'actors',
         component: ActorsEditorComponent,
         canActivate: [EditorActivateGuard],
+        canDeactivate: [EditorDeactivateGuard],
         data: {
           editorMetadata: {
             id: EditorID.EXAMPLE_ACTORS,
@@ -84,6 +85,7 @@ const routes: Routes = [
         path: 'scenario/:scenarioId',
         component: ScenarioBoardComponent,
         canActivate: [EditorActivateGuard],
+        canDeactivate: [EditorDeactivateGuard],
         data: {
           editorMetadata: {
             id: EditorID.EXAMPLE_SCENARIO,

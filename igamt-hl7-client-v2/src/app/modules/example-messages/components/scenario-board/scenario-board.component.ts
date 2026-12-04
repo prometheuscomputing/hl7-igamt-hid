@@ -1,8 +1,14 @@
 import { Component, ElementRef, HostListener, OnDestroy, OnInit, ViewChild } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
-import { Store } from '@ngrx/store';
-import { Subscription } from 'rxjs';
+import { Actions, ofType } from '@ngrx/effects';
+import { Action, Store } from '@ngrx/store';
+import { Observable, Subscription, throwError } from 'rxjs';
+import { catchError, distinctUntilChanged, filter, map, mergeMap } from 'rxjs/operators';
+import { DamAbstractEditorComponent } from 'src/app/modules/dam-framework/services/dam-editor.component';
+import * as fromDam from 'src/app/modules/dam-framework/store';
 import { LoadPayloadData } from 'src/app/modules/dam-framework/store';
+import { Type } from 'src/app/modules/shared/constants/type.enum';
+import { EditorID } from 'src/app/modules/shared/models/editor.enum';
 import { selectIgExampleMessages } from 'src/app/root-store/example-messages/example-messages.reducer';
 import { MessageService } from '../../../dam-framework/services/message.service';
 import { getLabel } from '../../../shared/components/display-section/display-section.component';
@@ -86,13 +92,15 @@ export type BoardView = 'compact' | 'detailed';
   templateUrl: './scenario-board.component.html',
   styleUrls: ['./scenario-board.component.scss'],
 })
-export class ScenarioBoardComponent implements OnInit, OnDestroy {
+export class ScenarioBoardComponent extends DamAbstractEditorComponent implements OnInit, OnDestroy {
   doc: IgExampleMessages;
   scenario: IExampleScenario;
   composer: IComposer = null;
   actorPicker: Side = null;
   actorSearch = '';
   saving = false;
+  /** True while the board holds changes that Save in the toolbar has not stored yet. */
+  dirty = false;
   notice = '';
   view: BoardView = localStorage.getItem(VIEW_STORAGE_KEY) === 'detailed' ? 'detailed' : 'compact';
   /** Board scale. Uses CSS zoom so layout, scrolling and clicks follow the smaller size. */
@@ -107,18 +115,74 @@ export class ScenarioBoardComponent implements OnInit, OnDestroy {
   private sub = new Subscription();
 
   constructor(
-    private store: Store<any>,
+    actions$: Actions,
+    store: Store<any>,
     private route: ActivatedRoute,
     private exampleMessagesService: ExampleMessagesService,
     private messageService: MessageService,
-  ) { }
+  ) {
+    super({ id: EditorID.EXAMPLE_SCENARIO, title: 'Scenario' }, actions$, store);
+  }
 
   ngOnInit() {
     this.sub.add(this.store.select(selectIgExampleMessages).subscribe((doc) => {
       this.doc = doc;
+      if (this.dirty && this.scenario) {
+        // Keep what is on the board until it is saved or reset.
+        return;
+      }
       this.scenario = this.readScenario(doc);
       this.loadPinnedRenders();
     }));
+    // Another scenario opened in the same view.
+    this.sub.add(this.route.paramMap.subscribe(() => this.discardLocal()));
+    // Reset in the toolbar puts back what is stored.
+    this.sub.add(this.actions$.pipe(ofType(fromDam.DamActionTypes.EditorReset)).subscribe(() => this.discardLocal()));
+  }
+
+  private discardLocal() {
+    this.dirty = false;
+    this.composer = null;
+    this.actorPicker = null;
+    this.scenario = this.readScenario(this.doc);
+    this.loadPinnedRenders();
+  }
+
+  editorDisplayNode(): Observable<any> {
+    return this.current$.pipe(
+      map((current) => current && current.data),
+      filter((data) => !!(data && data.id)),
+      map((data) => ({ id: data.id, variableName: data.name || 'Scenario', type: Type.EXAMPLESCENARIO })),
+      distinctUntilChanged((a, b) => a.id === b.id && a.variableName === b.variableName),
+    );
+  }
+
+  onDeactivate(): void { }
+
+  /** Save in the toolbar, and leaving the board with changes, store the scenario as it is drawn. */
+  onEditorSave(action: fromDam.EditorSave): Observable<Action> {
+    const scenario = this.scenario;
+    const scenarios = (this.doc.scenarios || []).map((item) => item.id === scenario.id ? scenario : item);
+    this.saving = true;
+    return this.exampleMessagesService.saveExchange(this.doc.id, {
+      actors: this.doc.actors || [],
+      scenarios,
+    }).pipe(
+      mergeMap((message) => {
+        this.saving = false;
+        this.dirty = false;
+        const actions: Action[] = [];
+        if (message && message.data) {
+          actions.push(new LoadPayloadData(message.data));
+        }
+        actions.push(this.messageService.messageToAction(message));
+        return actions;
+      }),
+      catchError((err) => {
+        this.saving = false;
+        return throwError(this.messageService.actionFromError(err));
+      }),
+    );
   }
 
   ngOnDestroy() {
@@ -680,24 +744,12 @@ export class ScenarioBoardComponent implements OnInit, OnDestroy {
     }
   }
 
+  /** Puts a change on the board. Nothing is stored until Save. */
   private persist(scenario: IExampleScenario) {
-    const scenarios = (this.doc.scenarios || []).map((item) => item.id === scenario.id ? scenario : item);
     this.scenario = scenario;
+    this.dirty = true;
     this.loadPinnedRenders();
-    this.saving = true;
-    this.exampleMessagesService.saveExchange(this.doc.id, {
-      actors: this.doc.actors || [],
-      scenarios,
-    }).subscribe((message) => {
-      this.saving = false;
-      if (message && message.data) {
-        this.store.dispatch(new LoadPayloadData(message.data));
-      }
-    }, (err) => {
-      this.saving = false;
-      this.scenario = this.readScenario(this.doc);
-      this.store.dispatch(this.messageService.actionFromError(err));
-    });
+    this.editorChange(scenario, true);
   }
 
   private readScenario(doc: IgExampleMessages): IExampleScenario {

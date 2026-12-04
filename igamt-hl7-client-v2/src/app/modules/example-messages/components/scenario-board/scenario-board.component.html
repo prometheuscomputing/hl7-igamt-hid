@@ -24,7 +24,7 @@
         <button type="button" [class.active]="view === 'compact'" (click)="setView('compact')" title="Names, profiles and examples only">
           <i class="fa fa-list"></i> Compact
         </button>
-        <button type="button" [class.active]="view === 'detailed'" (click)="setView('detailed')" title="Include details and pinned snippets">
+        <button type="button" [class.active]="view === 'detailed'" (click)="setView('detailed')" title="Show the pinned snippets">
           <i class="fa fa-th-large"></i> Detailed
         </button>
       </div>
@@ -67,12 +67,6 @@
             <div class="msg-profile-row">
               <ng-container *ngTemplateOutlet="profileIdentity; context: { $implicit: step.profileId }"></ng-container>
             </div>
-            <ng-container *ngIf="view === 'detailed'">
-              <div class="msg-meta" *ngIf="step.trigger">
-                <span class="meta" title="Trigger"><i class="fa fa-bolt"></i> {{ step.trigger }}</span>
-              </div>
-              <p class="msg-desc" *ngIf="step.description">{{ step.description }}</p>
-            </ng-container>
             <div class="examples" *ngIf="stepExamples(step).length; else noExamples" [class.compact]="view === 'compact'">
               <div class="ex" *ngFor="let example of stepExamples(step)" [class.open]="isShown(step, example)">
                 <div class="ex-head" (click)="$event.stopPropagation()">
@@ -294,20 +288,6 @@
       <ng-template #noProfileExamples>
         <div class="pop-empty">This profile has no example messages yet. The message can still be added and examples attached later.</div>
       </ng-template>
-    </section>
-
-    <section *ngIf="composer.profileId">
-      <div class="section-label"><span class="n">4</span> Details <span class="optional">optional</span></div>
-      <div class="details">
-        <label class="field wide">
-          <span><i class="fa fa-bolt"></i> Trigger</span>
-          <input type="text" maxlength="200" placeholder="e.g. Vaccine administered at the clinic" [(ngModel)]="composer.trigger">
-        </label>
-        <label class="field wide">
-          <span>Description</span>
-          <textarea rows="2" maxlength="2000" placeholder="What this message does in the exchange, what the receiver is expected to do" [(ngModel)]="composer.description"></textarea>
-        </label>
-      </div>
     </section>
 
     <div class="composer-foot">
