@@ -56,6 +56,11 @@ export class ActorsEditorComponent extends DamAbstractEditorComponent implements
         return;
       }
       this.doc = doc;
+      if (this.dirty) {
+        // The guide's examples changed elsewhere (a message added from the side list, for one).
+        // Keep what is typed here until it is saved or reset.
+        return;
+      }
       this.reset();
     }));
   }
@@ -197,6 +202,7 @@ export class ActorsEditorComponent extends DamAbstractEditorComponent implements
     }).pipe(
       mergeMap((message) => {
         this.saving = false;
+        this.dirty = false;
         const actions: Action[] = [];
         if (message && message.data) {
           actions.push(new LoadPayloadData(message.data));
